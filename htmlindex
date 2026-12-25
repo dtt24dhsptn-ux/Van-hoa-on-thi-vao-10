@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Văn hoa — Luyện thi vào 10 (Đồng bộ Realtime)</title>
+  <style>
+    :root {
+      --bg: #faf7f2;
+      --card: #ffffff;
+      --ink: #1f2421;
+      --muted: #5d6760;
+      --accent: #8f2d22;
+      --accent-soft: #f6e7e4;
+      --ok: #1f6f4a;
+      --line: #e4ddd3;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.55;
+    }
+    header {
+      position: sticky; top: 0; z-index: 20;
+      background: rgba(250, 247, 242, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--line);
+    }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 14px 16px; }
+    .top { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+    .brand { display: flex; gap: 10px; align-items: center; }
+    .badge {
+      background: var(--accent); color: #fff; font-weight: 700;
+      padding: 6px 10px; border-radius: 8px; font-size: 14px;
+    }
+    .status {
+      font-size: 12px; padding: 4px 10px; border-radius: 999px;
+      border: 1px solid var(--line); background: #fff; color: var(--muted);
+    }
+    .status.ok { color: var(--ok); border-color: #b7dec9; background: #effaf3; }
+    nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    button, input, textarea, select { font: inherit; }
+    button {
+      cursor: pointer; border: 1px solid var(--line); background: #fff; color: var(--ink);
+      padding: 8px 12px; border-radius: 8px; font-weight: 600; font-size: 14px;
+    }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button.ghost { background: var(--accent-soft); color: var(--accent); border-color: #e6c6c1; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .grid { display: grid; gap: 14px; }
+    .cols-2 { grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); }
+    .card {
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: 12px; padding: 16px;
+    }
+    h1, h2, h3 { margin: 0 0 8px; }
+    .muted { color: var(--muted); font-size: 14px; }
+    .exam-item {
+      border: 1px solid var(--line); border-radius: 10px; padding: 12px;
+      display: flex; gap: 10px; justify-content: space-between; align-items: center;
+      flex-wrap: wrap;
+    }
+    pre.content {
+      white-space: pre-wrap; font-family: inherit; background: #fcfaf7;
+      border: 1px solid var(--line); border-radius: 10px; padding: 14px;
+      max-height: 520px; overflow: auto;
+    }
+    label { display: block; font-weight: 600; font-size: 13px; margin: 10px 0 4px; }
+    input[type="text"], input[type="password"], textarea {
+      width: 100%; border: 1px solid var(--line); border-radius: 8px;
+      padding: 9px 11px; background: #fff;
+    }
+    textarea { min-height: 150px; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .timer { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--accent); }
+    .hidden { display: none; }
+    .quiz-opt { display: block; margin: 6px 0; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <div class="top">
+        <div class="brand">
+          <span class="badge">Văn</span>
+          <div>
+            <strong>Văn hoa — Luyện thi vào 10</strong>
+            <div class="muted">GDPT 2018 · Đồng bộ đám mây thời gian thực</div>
+          </div>
+        </div>
+        <div class="row">
+          <span id="syncStatus" class="status">Đang kết nối...</span>
+          <span id="roleBadge" class="status">Chế độ: Học sinh</span>
+          <button id="btnTeacherLogin" class="ghost">Giáo viên</button>
+          <button id="btnLogout" class="hidden">Thoát GV</button>
+        </div>
+      </div>
+      <nav>
+        <button data-tab="exams" class="primary">Đề luyện thi (<span id="examCount">0</span>)</button>
+        <button data-tab="skills">Kỹ năng</button>
+        <button data-tab="errors">Lỗi thường gặp</button>
+        <button data-tab="quiz">Quiz nhanh</button>
+        <button data-tab="teacher" id="tabTeacherBtn" class="hidden">Quản trị & Đồng bộ</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap grid" style="padding-top:18px; padding-bottom:40px;">
+    <!-- TAB ĐỀ THI -->
+    <section id="tab-exams" class="grid cols-2">
+      <div class="card grid">
+        <div class="row" style="justify-content:space-between;">
+          <h2>Danh sách đề thi</h2>
+          <span class="muted">Cập nhật tự động</span>
+        </div>
+        <div id="examList" class="grid"></div>
+      </div>
+
+      <div class="card grid">
+        <div class="row" style="justify-content:space-between;">
+          <h2 id="activeExamTitle">Chọn một đề để làm bài</h2>
+          <div class="row">
+            <span id="timerDisplay" class="timer">120:00</span>
+            <button id="btnStartTimer">Bắt đầu</button>
+          </div>
+        </div>
+        <div id="activeExamNote" class="muted"></div>
+        <pre id="activeExamContent" class="content">Chưa chọn đề.</pre>
+
+        <div id="workBox" class="hidden">
+          <label>Họ tên học sinh</label>
+          <input id="studentName" type="text" placeholder="Ví dụ: Nguyễn Minh Anh" />
+          <label>Bài làm của học sinh</label>
+          <textarea id="studentAnswer" placeholder="Nhập bài làm Đọc hiểu / Đoạn văn / Bài văn..."></textarea>
+          <div class="row" style="margin-top:10px;">
+            <button id="btnSubmitWork" class="primary">Nộp bài lên đám mây</button>
+            <span id="submitMsg" class="muted"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB KỸ NĂNG -->
+    <section id="tab-skills" class="card hidden">
+      <h2>Kỹ năng làm bài</h2>
+      <div id="skillsList" class="grid"></div>
+    </section>
+
+    <!-- TAB LỖI THƯỜNG GẶP -->
+    <section id="tab-errors" class="card hidden">
+      <h2>Lỗi thường gặp</h2>
+      <div id="errorsList" class="grid"></div>
+    </section>
+
+    <!-- TAB QUIZ -->
+    <section id="tab-quiz" class="card hidden">
+      <h2>Quiz ôn tập nhanh</h2>
+      <div id="quizList" class="grid"></div>
+    </section>
+
+    <!-- TAB GIÁO VIÊN -->
+    <section id="tab-teacher" class="grid cols-2 hidden">
+      <div class="card">
+        <h2>Thêm / Sửa đề thi (Tự đồng bộ)</h2>
+        <form id="examForm">
+          <input type="hidden" id="editExamId" />
+          <label>Tên đề</label>
+          <input id="examTitle" type="text" required placeholder="Ví dụ: Đề luyện thi số 6" />
+          <label>Ghi chú thang điểm</label>
+          <input id="examNote" type="text" placeholder="Đọc hiểu 4 điểm - đoạn văn 2 điểm - bài văn 4 điểm" />
+          <label>Tên file gốc (tùy chọn)</label>
+          <input id="examFileName" type="text" placeholder="Đề 6.docx" />
+          <label>Nội dung đề</label>
+          <textarea id="examContent" required placeholder="Dán toàn bộ nội dung đề thi..."></textarea>
+          <div class="row" style="margin-top:12px;">
+            <button type="submit" class="primary">Lưu & Đồng bộ ngay</button>
+            <button type="button" id="btnCancelEdit">Hủy sửa</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card grid">
+        <h2>Sao lưu, Nạp JSON & Cấu hình</h2>
+        <div class="row">
+          <label class="ghost" style="padding:8px 12px;border-radius:8px;cursor:pointer;margin:0;">
+            Nhập van-hoa-backup.json
+            <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
+          </label>
+          <button id="btnExportJson">Xuất JSON hiện tại</button>
+        </div>
+        <label>Firebase Realtime Database URL</label>
+        <input id="dbUrlInput" type="text" />
+        <label>Mã PIN Giáo viên</label>
+        <input id="pinInput" type="text" />
+        <div class="row" style="margin-top:8px;">
+          <button id="btnSaveConfig" class="primary">Lưu cấu hình & Kết nối lại</button>
+        </div>
+        <hr style="width:100%;border:0;border-top:1px solid var(--line);margin:10px 0;" />
+        <h3>Bài nộp của học sinh (<span id="subCount">0</span>)</h3>
+        <div id="submissionsList" class="grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const DEFAULT_DB_URL = "https://van-hoa-on-thi-vao-10-default-rtdb.firebaseio.com";
+    const STORAGE_KEY = "van_hoa_cloud_cache_v1";
+    const CFG_KEY = "van_hoa_cloud_cfg_v1";
+
+    let cfg = Object.assign({
+      dbUrl: DEFAULT_DB_URL,
+      pin: "1234",
+      isTeacher: false
+    }, JSON.parse(localStorage.getItem(CFG_KEY) || "{}"));
+
+    let state = Object.assign({
+      exams: [], skills: [], errors: [], quiz: [], students: [], submissions: []
+    }, JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"));
+
+    let activeExamId = null;
+    let eventSource = null;
+    let timerSec = 120 * 60;
+    let timerInterval = null;
+
+    const $ = (id) => document.getElementById(id);
+
+    function baseUrl() {
+      return (cfg.dbUrl || DEFAULT_DB_URL).trim().replace(/\/+$/, "");
+    }
+
+    function setSyncStatus(text, ok = false) {
+      const el = $("syncStatus");
+      el.textContent = text;
+      el.classList.toggle("ok", ok);
+    }
+
+    function saveLocal() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+    }
+
+    async function pullFromCloud() {
+      try {
+        const res = await fetch(`${baseUrl()}/vanHoaData.json`, { cache: "no-store" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        if (data && typeof data === "object") {
+          state = Object.assign({
+            exams: [], skills: [], errors: [], quiz: [], students: [], submissions: []
+          }, data);
+          if (!Array.isArray(state.exams)) state.exams = Object.values(state.exams || {});
+          if (!Array.isArray(state.submissions)) state.submissions = Object.values(state.submissions || {});
+          saveLocal();
+          renderAll();
+        }
+        setSyncStatus("Đã đồng bộ Realtime", true);
+      } catch (err) {
+        setSyncStatus("Đang dùng bản lưu máy (" + err.message + ")", false);
+      }
+    }
+
+    async function pushToCloud() {
+      saveLocal();
+      try {
+        const res = await fetch(`${baseUrl()}/vanHoaData.json`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(state)
+        });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        setSyncStatus("Đã đồng bộ lên Firebase", true);
+      } catch (err) {
+        setSyncStatus("Lỗi đẩy lên Firebase: " + err.message, false);
+      }
+    }
+
+    function startRealtimeStream() {
+      if (eventSource) eventSource.close();
+      try {
+        eventSource = new EventSource(`${baseUrl()}/vanHoaData.json`);
+        eventSource.addEventListener("put", () => pullFromCloud());
+        eventSource.addEventListener("patch", () => pullFromCloud());
+        eventSource.onerror = () => setSyncStatus("Chờ kết nối Realtime...", false);
+      } catch (_) {}
+    }
+
+    function renderAll() {
+      $("examCount").textContent = state.exams.length;
+      $("subCount").textContent = state.submissions.length;
+
+      // Danh sách đề
+      const list = $("examList");
+      list.innerHTML = state.exams.length ? state.exams.map(ex => `
+        <div class="exam-item">
+          <div>
+            <strong>${esc(ex.title || "Đề thi")}</strong>
+            <div class="muted">${esc(ex.note || "")} ${ex.fileName ? "· " + esc(ex.fileName) : ""}</div>
+          </div>
+          <div class="row">
+            <button onclick="openExam('${esc(ex.id)}')">Mở đề</button>
+            ${cfg.isTeacher ? `<button onclick="editExam('${esc(ex.id)}')">Sửa</button>
+            <button onclick="deleteExam('${esc(ex.id)}')">Xóa</button>` : ""}
+          </div>
+        </div>
+      `).join("") : `<p class="muted">Chưa có đề nào. Vào Giáo viên > Nhập van-hoa-backup.json để nạp 5 đề.</p>`;
+
+      if (activeExamId) {
+        const current = state.exams.find(e => e.id === activeExamId);
+        if (current) {
+          $("activeExamTitle").textContent = current.title;
+          $("activeExamNote").textContent = current.note || "";
+          $("activeExamContent").textContent = current.content || "";
+          $("workBox").classList.remove("hidden");
+        }
+      }
+
+      // Kỹ năng
+      $("skillsList").innerHTML = (state.skills || []).map(s => `
+        <div class="exam-item" style="display:block;">
+          <strong>${esc(s.title || "")}</strong>
+          <pre class="content" style="max-height:240px;margin-top:8px;">${esc(s.desc || "")}</pre>
+        </div>
+      `).join("") || `<p class="muted">Chưa có dữ liệu kỹ năng.</p>`;
+
+      // Lỗi thường gặp
+      $("errorsList").innerHTML = (state.errors || []).map(e => `
+        <div class="exam-item" style="display:block;">
+          <strong>${esc(e.err || "")}</strong>
+          <div class="muted">Ảnh hưởng: ${esc(e.impact || "")}</div>
+          <div>Cách khắc phục: ${esc(e.fix || "")}</div>
+        </div>
+      `).join("") || `<p class="muted">Chưa có dữ liệu lỗi thường gặp.</p>`;
+
+      // Quiz
+      $("quizList").innerHTML = (state.quiz || []).map((q, qi) => `
+        <div class="exam-item" style="display:block;">
+          <strong>Câu ${qi + 1}: ${esc(q.q || "")}</strong>
+          ${(q.options || []).map((opt, oi) => `
+            <label class="quiz-opt">
+              <input type="radio" name="q_${qi}" onchange="checkQuiz(${qi}, ${oi})" /> ${esc(opt)}
+            </label>
+          `).join("")}
+          <div id="qfb_${qi}" class="muted"></div>
+        </div>
+      `).join("") || `<p class="muted">Chưa có câu hỏi quiz.</p>`;
+
+      // Bài nộp
+      $("submissionsList").innerHTML = (state.submissions || []).slice().reverse().map(sub => `
+        <div class="exam-item" style="display:block;">
+          <strong>${esc(sub.studentName || "Ẩn danh")}</strong> · <span class="muted">${esc(sub.examTitle || "")} · ${esc(sub.submittedAt || "")}</span>
+          <pre class="content" style="max-height:140px;margin-top:6px;">${esc(sub.answer || "")}</pre>
+        </div>
+      `).join("") || `<p class="muted">Chưa có bài nộp.</p>`;
+
+      // Quyền giáo viên
+      $("roleBadge").textContent = cfg.isTeacher ? "Chế độ: Giáo viên" : "Chế độ: Học sinh";
+      $("tabTeacherBtn").classList.toggle("hidden", !cfg.isTeacher);
+      $("btnLogout").classList.toggle("hidden", !cfg.isTeacher);
+      $("btnTeacherLogin").classList.toggle("hidden", cfg.isTeacher);
+      $("dbUrlInput").value = cfg.dbUrl;
+      $("pinInput").value = cfg.pin;
+    }
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    window.openExam = (id) => {
+      activeExamId = id;
+      renderAll();
+    };
+
+    window.editExam = (id) => {
+      const ex = state.exams.find(e => e.id === id);
+      if (!ex) return;
+      $("editExamId").value = ex.id;
+      $("examTitle").value = ex.title || "";
+      $("examNote").value = ex.note || "";
+      $("examFileName").value = ex.fileName || "";
+      $("examContent").value = ex.content || "";
+      switchTab("teacher");
+    };
+
+    window.deleteExam = async (id) => {
+      if (!confirm("Xóa đề này và đồng bộ lên tất cả thiết bị?")) return;
+      state.exams = state.exams.filter(e => e.id !== id);
+      if (activeExamId === id) activeExamId = null;
+      await pushToCloud();
+      renderAll();
+    };
+
+    window.checkQuiz = (qi, oi) => {
+      const q = state.quiz[qi];
+      const el = $("qfb_" + qi);
+      if (!q) return;
+      el.textContent = (oi === q.answer ? "Đúng! " : "Chưa đúng. ") + (q.explain || "");
+    };
+
+    function switchTab(name) {
+      ["exams", "skills", "errors", "quiz", "teacher"].forEach(t => {
+        $("tab-" + t).classList.toggle("hidden", t !== name);
+      });
+      document.querySelectorAll("nav button").forEach(b => {
+        b.classList.toggle("primary", b.dataset.tab === name);
+      });
+    }
+
+    document.querySelectorAll("nav button").forEach(btn => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    $("btnTeacherLogin").addEventListener("click", () => {
+      const pin = prompt("Nhập mã PIN Giáo viên (mặc định 1234):");
+      if (pin === cfg.pin) {
+        cfg.isTeacher = true;
+        saveLocal();
+        renderAll();
+        switchTab("teacher");
+      } else if (pin !== null) {
+        alert("Sai mã PIN.");
+      }
+    });
+
+    $("btnLogout").addEventListener("click", () => {
+      cfg.isTeacher = false;
+      saveLocal();
+      renderAll();
+      switchTab("exams");
+    });
+
+    $("examForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = $("editExamId").value || ("ex-" + Date.now());
+      const item = {
+        id,
+        title: $("examTitle").value.trim(),
+        note: $("examNote").value.trim(),
+        fileName: $("examFileName").value.trim(),
+        content: $("examContent").value
+      };
+      const idx = state.exams.findIndex(x => x.id === id);
+      if (idx >= 0) state.exams[idx] = item;
+      else state.exams.push(item);
+      $("editExamId").value = "";
+      e.target.reset();
+      await pushToCloud();
+      renderAll();
+      switchTab("exams");
+    });
+
+    $("btnCancelEdit").addEventListener("click", () => {
+      $("editExamId").value = "";
+      $("examForm").reset();
+    });
+
+    $("importJsonInput").addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        state = {
+          exams: Array.isArray(parsed.exams) ? parsed.exams : [],
+          skills: Array.isArray(parsed.skills) ? parsed.skills : [],
+          errors: Array.isArray(parsed.errors) ? parsed.errors : [],
+          quiz: Array.isArray(parsed.quiz) ? parsed.quiz : [],
+          students: Array.isArray(parsed.students) ? parsed.students : [],
+          submissions: Array.isArray(parsed.submissions) ? parsed.submissions : []
+        };
+        await pushToCloud();
+        renderAll();
+        alert(`Đã nạp ${state.exams.length} đề và đồng bộ lên Firebase.`);
+      } catch (err) {
+        alert("File JSON không hợp lệ: " + err.message);
+      }
+    });
+
+    $("btnExportJson").addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(Object.assign({ exportedAt: new Date().toISOString() }, state), null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "van-hoa-backup.json";
+      a.click();
+    });
+
+    $("btnSaveConfig").addEventListener("click", async () => {
+      cfg.dbUrl = $("dbUrlInput").value.trim() || DEFAULT_DB_URL;
+      cfg.pin = $("pinInput").value.trim() || "1234";
+      saveLocal();
+      startRealtimeStream();
+      await pullFromCloud();
+      alert("Đã lưu cấu hình và kết nối lại.");
+    });
+
+    $("btnSubmitWork").addEventListener("click", async () => {
+      const ex = state.exams.find(e => e.id === activeExamId);
+      const studentName = $("studentName").value.trim();
+      const answer = $("studentAnswer").value.trim();
+      if (!ex || !studentName || !answer) {
+        alert("Vui lòng nhập họ tên và bài làm.");
+        return;
+      }
+      state.submissions.push({
+        id: "sub-" + Date.now(),
+        examId: ex.id,
+        examTitle: ex.title,
+        studentName,
+        answer,
+        submittedAt: new Date().toLocaleString("vi-VN")
+      });
+      $("studentAnswer").value = "";
+      await pushToCloud();
+      renderAll();
+      $("submitMsg").textContent = "Đã nộp bài lên đám mây.";
+    });
+
+    $("btnStartTimer").addEventListener("click", () => {
+      if (timerInterval) return;
+      timerInterval = setInterval(() => {
+        if (timerSec <= 0) { clearInterval(timerInterval); timerInterval = null; return; }
+        timerSec--;
+        const m = String(Math.floor(timerSec / 60)).padStart(2, "0");
+        const s = String(timerSec % 60).padStart(2, "0");
+        $("timerDisplay").textContent = `${m}:${s}`;
+      }, 1000);
+    });
+
+    renderAll();
+    pullFromCloud();
+    startRealtimeStream();
+  </script>
+</body>
+</html>
